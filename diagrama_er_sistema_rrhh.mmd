@@ -1,0 +1,257 @@
+erDiagram
+    DEPARTAMENTO ||--o{ USUARIO : "adscripcion"
+    DEPARTAMENTO o|--o{ DEPARTAMENTO : "estructura padre-hijo"
+
+    USUARIO ||--o{ USUARIO_SUPERVISOR : "titular de la asignacion"
+    USUARIO ||--o{ USUARIO_SUPERVISOR : "supervisor asignado"
+
+    USUARIO ||--o{ USUARIO_ROL : "posee"
+    ROL ||--o{ USUARIO_ROL : "asignado mediante"
+
+    USUARIO ||--o{ ASIGNACION_HORARIO : "historial de horario"
+    HORARIO ||--o{ ASIGNACION_HORARIO : "asignado a"
+
+    GESTION ||--o{ MOVIMIENTO_VACACION : "gestion"
+    GESTION o|--o{ MOVIMIENTO_VACACION : "periodo origen"
+    GESTION o|--o{ MOVIMIENTO_VACACION : "periodo destino"
+
+    USUARIO ||--o{ BOLETA : "solicita"
+    DEPARTAMENTO o|--o{ BOLETA : "departamento fotografiado"
+    USUARIO o|--o{ BOLETA : "supervisor fotografiado"
+    USUARIO o|--o{ BOLETA : "aprobador consolidador o rechazador"
+    SECUENCIA_CORRELATIVO o|--o{ BOLETA : "correlativo anual"
+
+    BOLETA ||--o| ADJUNTO : "respaldo PDF"
+    USUARIO ||--o{ ADJUNTO : "sube"
+    BOLETA ||--o{ BOLETA_HISTORIAL : "transiciones"
+    USUARIO o|--o{ BOLETA_HISTORIAL : "actor"
+
+    BOLETA ||--o| REPROGRAMACION_VACACION : "reprogramacion"
+
+    USUARIO ||--o{ MOVIMIENTO_VACACION : "titular del saldo"
+    BOLETA o|--o| MOVIMIENTO_VACACION : "consumo asociado"
+    USUARIO o|--o{ MOVIMIENTO_VACACION : "responsable del movimiento"
+
+    USUARIO ||--o{ REFRESH_TOKEN : "sesiones"
+    REFRESH_TOKEN o|--o{ REFRESH_TOKEN : "reemplaza"
+
+    USUARIO ||--o{ NOTIFICACION : "recibe"
+    BOLETA o|--o{ NOTIFICACION : "referencia"
+
+    USUARIO o|--o{ AUDITORIA : "actor administrativo"
+    USUARIO ||--o{ REPROGRAMACION_VACACION : "registra"
+
+    DEPARTAMENTO {
+        uuid id PK
+        string nombre
+        uuid padre_id FK "nullable"
+        boolean activo
+    }
+
+    USUARIO {
+        uuid id PK
+        string username UK
+        string ci UK
+        string nombres
+        string apellidos
+        string cargo
+        uuid departamento_id FK
+        date fecha_ingreso
+        boolean activo
+        datetime eliminado_en
+        datetime creado_en
+        datetime actualizado_en
+    }
+
+    USUARIO_SUPERVISOR {
+        uuid id PK
+        uuid usuario_id FK
+        uuid supervisor_id FK
+        date vigente_desde
+        date vigente_hasta "nullable"
+        uuid asignado_por FK "nullable"
+        datetime creado_en
+    }
+
+    ROL {
+        uuid id PK
+        string nombre UK "USER, USER_APROBADOR, USER_RRHH, ADMIN"
+        string descripcion
+    }
+
+    USUARIO_ROL {
+        uuid usuario_id PK
+        uuid rol_id PK
+        datetime asignado_en
+    }
+
+    HORARIO {
+        uuid id PK
+        string nombre
+        time hora_entrada
+        time hora_salida
+        decimal horas_jornada
+        int tolerancia_minutos
+        string dias_laborables "dias ISO 1-7"
+        date vigencia_desde
+        date vigencia_hasta
+        boolean activo
+    }
+
+    ASIGNACION_HORARIO {
+        uuid id PK
+        uuid usuario_id FK
+        uuid horario_id FK
+        date fecha_desde
+        date fecha_hasta "nullable mientras vigente"
+        boolean vigente
+    }
+
+    GESTION {
+        int anio PK
+        string nombre
+        date fecha_inicio
+        date fecha_fin
+        boolean activa
+        boolean cerrada
+        datetime creado_en
+        datetime actualizado_en
+    }
+
+    FERIADO {
+        uuid id PK
+        date fecha "unica junto con ambito"
+        string descripcion
+        string ambito
+        boolean activo
+    }
+
+    BOLETA {
+        uuid id PK
+        uuid solicitante_id FK
+        string tipo "GOCE, DOS_HORAS, VACACION_CUENTA, VACACION_PROGRAMADA"
+        string estado
+        uuid departamento_snapshot_id FK
+        uuid supervisor_snapshot_id FK
+        int numero_correlativo "nullable en borrador"
+        int gestion_correlativo "nullable en borrador"
+        string qr_payload
+        string qr_url
+        datetime fecha_creacion
+        datetime fecha_envio
+        datetime fecha_aprobacion
+        datetime fecha_consolidacion
+        datetime fecha_rechazo
+        date fecha_uso
+        date fecha_inicio
+        date fecha_fin
+        time hora_inicio
+        time hora_fin
+        int minutos
+        string fraccion "MEDIO_DIA o DIA_COMPLETO"
+        decimal dias_solicitados
+        string modalidad "NORMAL o EMERGENCIA; solo DOS_HORAS"
+        string justificacion
+        string motivo_rechazo
+        uuid aprobado_por FK
+        uuid consolidado_por FK
+        uuid rechazado_por FK
+        time snapshot_hora_entrada
+        time snapshot_hora_salida
+        decimal snapshot_horas_jornada
+        int snapshot_tolerancia_minutos
+    }
+
+    ADJUNTO {
+        uuid id PK
+        uuid boleta_id UK
+        string nombre
+        string mime
+        bigint tamano
+        string referencia_almacenamiento
+        uuid subido_por FK
+        datetime fecha
+    }
+
+    BOLETA_HISTORIAL {
+        uuid id PK
+        uuid boleta_id FK
+        string estado_anterior
+        string estado_nuevo
+        uuid actor_id FK "nullable si actua el sistema"
+        string actor_rol
+        datetime fecha_hora
+        string motivo_comentario
+    }
+
+    REPROGRAMACION_VACACION {
+        uuid id PK
+        uuid boleta_origen_id UK
+        string estado "PENDIENTE o REALIZADA"
+        date fecha_inicio_reprogramada
+        date fecha_fin_reprogramada
+        uuid registrada_por FK
+        datetime fecha_registro
+        string observaciones
+    }
+
+    MOVIMIENTO_VACACION {
+        uuid id PK
+        uuid usuario_id FK
+        int gestion FK
+        int periodo_origen FK "nullable; obligatorio en SALDO_INICIAL"
+        int periodo_destino FK "nullable"
+        boolean acumula "nullable; decision de acumulacion"
+        string bucket "DEVENGADO o CONSOLIDADO"
+        decimal dias "DECIMAL(8,4), con signo"
+        string tipo "DEVENGADO_MENSUAL, CONSOLIDACION_MENSUAL, CONSUMO_BOLETA, SALDO_INICIAL, CORRECCION"
+        date mes_referencia
+        uuid boleta_id FK "nullable salvo consumo"
+        uuid lote_id FK "nullable"
+        uuid corrige_a FK "nullable"
+        uuid created_by FK "nullable para procesos automaticos"
+        uuid grupo_operacion_id "recomendado para transferencias"
+        datetime fecha
+    }
+
+    REFRESH_TOKEN {
+        uuid id PK
+        uuid usuario_id FK
+        string token_hash UK
+        datetime emitido_en
+        datetime expira_en
+        datetime revocado_en "nullable"
+        uuid reemplazado_por FK "nullable"
+        string ip "nullable"
+        string user_agent "nullable"
+    }
+
+    SECUENCIA_CORRELATIVO {
+        int gestion PK
+        int ultimo_valor
+    }
+
+    CONFIGURACION_NORMATIVA {
+        string clave PK
+        string valor
+    }
+
+    NOTIFICACION {
+        uuid id PK
+        uuid usuario_id FK
+        uuid boleta_id FK "nullable"
+        string evento
+        string mensaje
+        boolean leida
+        datetime fecha
+    }
+
+    AUDITORIA {
+        uuid id PK
+        uuid actor_id FK "nullable si es proceso automatico"
+        string accion
+        string entidad
+        string entidad_id
+        string detalle
+        datetime fecha_hora
+    }
