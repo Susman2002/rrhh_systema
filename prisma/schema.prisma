@@ -6,3 +6,283 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+model rol {
+  id          Int           @id @db.SmallInt
+  codigo      String        @unique @db.VarChar(30)
+  nombre      String        @db.VarChar(80)
+  descripcion String?       @db.VarChar(255)
+  activo      Boolean       @default(true)
+  created_at  DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime      @updatedAt @db.Timestamptz(3)
+  usuario_rol usuario_rol[]
+
+  @@map("rol")
+}
+
+model usuario {
+  id                     String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username               String                @unique @db.VarChar(50)
+  ci                     String                @unique @db.VarChar(20)
+  nombres                String                @db.VarChar(100)
+  apellidos              String                @db.VarChar(100)
+  cargo                  String                @db.VarChar(120)
+  email                  String?               @unique @db.VarChar(150)
+  departamento_id        String                @db.Uuid
+  fecha_ingreso          DateTime              @db.Date
+  password_hash          String                @db.Text
+  debe_cambiar_password  Boolean               @default(true)
+  intentos_fallidos      Int                   @default(0) @db.SmallInt
+  bloqueado_hasta        DateTime?             @db.Timestamptz(3)
+  ultimo_acceso_en       DateTime?             @db.Timestamptz(3)
+  activo                 Boolean               @default(true)
+  eliminado_en           DateTime?             @db.Timestamptz(3)
+  created_at             DateTime              @default(now()) @db.Timestamptz(3)
+  updated_at             DateTime              @updatedAt @db.Timestamptz(3)
+  created_by             String?               @db.Uuid
+  creador                usuario?              @relation("usuario_creado_por", fields: [created_by], references: [id])
+  departamento           departamento          @relation(fields: [departamento_id], references: [id])
+  usuario_rol            usuario_rol[]
+  supervisor_titular     usuario_supervisor[]  @relation("usuario_supervisor_titular")
+  supervisor_asignado    usuario_supervisor[]  @relation("usuario_supervisor_supervisor")
+  usuario_horario        usuario_horario[]
+  movimiento_vacacion    movimiento_vacacion[]
+  refresh_token          refresh_token[]
+  auditoria              auditoria[]
+  importacion_lote       importacion_lote[]
+  usuarios_creados       usuario[]             @relation("usuario_creado_por")
+  departamentos_creados  departamento[]        @relation("departamento_creado_por")
+  horarios_creados       horario[]             @relation("horario_creado_por")
+  gestiones_creadas      gestion[]             @relation("gestion_creado_por")
+  feriados_creados       feriado[]             @relation("feriado_creado_por")
+  movimientos_creados    movimiento_vacacion[] @relation("movimiento_creado_por")
+  roles_asignados        usuario_rol[]         @relation("usuario_rol_asignado_por")
+  supervisores_asignados usuario_supervisor[]  @relation("usuario_supervisor_asignado_por")
+  horarios_asignados     usuario_horario[]     @relation("usuario_horario_asignado_por")
+
+  @@index([departamento_id])
+  @@index([activo])
+  @@map("usuario")
+}
+
+model usuario_rol {
+  usuario_id   String   @db.Uuid
+  rol_id       Int      @db.SmallInt
+  asignado_en  DateTime @default(now()) @db.Timestamptz(3)
+  asignado_por String?  @db.Uuid
+  usuario      usuario  @relation(fields: [usuario_id], references: [id])
+  rol          rol      @relation(fields: [rol_id], references: [id])
+  asignador    usuario? @relation("usuario_rol_asignado_por", fields: [asignado_por], references: [id])
+
+  @@id([usuario_id, rol_id])
+  @@index([rol_id])
+  @@map("usuario_rol")
+}
+
+model usuario_supervisor {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id    String    @db.Uuid
+  supervisor_id String    @db.Uuid
+  vigente_desde DateTime  @db.Date
+  vigente_hasta DateTime? @db.Date
+  asignado_por  String?   @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz(3)
+  usuario       usuario   @relation("usuario_supervisor_titular", fields: [usuario_id], references: [id])
+  supervisor    usuario   @relation("usuario_supervisor_supervisor", fields: [supervisor_id], references: [id])
+  asignador     usuario?  @relation("usuario_supervisor_asignado_por", fields: [asignado_por], references: [id])
+
+  @@index([usuario_id])
+  @@index([supervisor_id])
+  @@map("usuario_supervisor")
+}
+
+model departamento {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo     String         @unique @db.VarChar(20)
+  nombre     String         @unique @db.VarChar(120)
+  padre_id   String?        @db.Uuid
+  activo     Boolean        @default(true)
+  created_at DateTime       @default(now()) @db.Timestamptz(3)
+  updated_at DateTime       @updatedAt @db.Timestamptz(3)
+  created_by String?        @db.Uuid
+  padre      departamento?  @relation("departamento_padre", fields: [padre_id], references: [id], onDelete: SetNull)
+  hijos      departamento[] @relation("departamento_padre")
+  usuario    usuario[]
+  creador    usuario?       @relation("departamento_creado_por", fields: [created_by], references: [id])
+
+  @@index([padre_id])
+  @@map("departamento")
+}
+
+model horario {
+  id                 String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre             String            @unique @db.VarChar(80)
+  hora_entrada       DateTime          @db.Time(0)
+  hora_salida        DateTime          @db.Time(0)
+  horas_jornada      Decimal           @db.Decimal(4, 2)
+  tolerancia_minutos Int               @default(5) @db.SmallInt
+  dias_laborables    Int[]             @default([]) @db.SmallInt
+  activo             Boolean           @default(true)
+  created_at         DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime          @updatedAt @db.Timestamptz(3)
+  created_by         String?           @db.Uuid
+  usuario_horario    usuario_horario[]
+  creador            usuario?          @relation("horario_creado_por", fields: [created_by], references: [id])
+
+  @@map("horario")
+}
+
+model usuario_horario {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id    String    @db.Uuid
+  horario_id    String    @db.Uuid
+  vigente_desde DateTime  @db.Date
+  vigente_hasta DateTime? @db.Date
+  asignado_por  String?   @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz(3)
+  usuario       usuario   @relation(fields: [usuario_id], references: [id])
+  horario       horario   @relation(fields: [horario_id], references: [id])
+  asignador     usuario?  @relation("usuario_horario_asignado_por", fields: [asignado_por], references: [id])
+
+  @@index([usuario_id])
+  @@index([horario_id])
+  @@map("usuario_horario")
+}
+
+model gestion {
+  anio             Int                   @id @db.SmallInt
+  nombre           String                @db.VarChar(80)
+  fecha_inicio     DateTime              @db.Date
+  fecha_fin        DateTime              @db.Date
+  activa           Boolean               @default(false)
+  cerrada          Boolean               @default(false)
+  created_at       DateTime              @default(now()) @db.Timestamptz(3)
+  updated_at       DateTime              @updatedAt @db.Timestamptz(3)
+  created_by       String?               @db.Uuid
+  movimientos      movimiento_vacacion[] @relation("movimiento_gestion")
+  periodos_origen  movimiento_vacacion[] @relation("movimiento_periodo_origen")
+  periodos_destino movimiento_vacacion[] @relation("movimiento_periodo_destino")
+  creador          usuario?              @relation("gestion_creado_por", fields: [created_by], references: [id])
+
+  @@map("gestion")
+}
+
+model feriado {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fecha       DateTime @db.Date
+  descripcion String   @db.VarChar(150)
+  ambito      String   @db.VarChar(60)
+  activo      Boolean  @default(true)
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime @updatedAt @db.Timestamptz(3)
+  created_by  String?  @db.Uuid
+  creador     usuario? @relation("feriado_creado_por", fields: [created_by], references: [id])
+
+  @@unique([fecha, ambito])
+  @@index([fecha])
+  @@map("feriado")
+}
+
+model escala_cas {
+  id                Int     @id @default(autoincrement()) @db.SmallInt
+  nombre            String  @db.VarChar(60)
+  anios_desde       Int     @db.SmallInt
+  anios_hasta       Int?    @db.SmallInt
+  dias_habiles_anio Int     @db.SmallInt
+  devengo_mensual   Decimal @db.Decimal(8, 4)
+  observacion       String? @db.VarChar(255)
+  activo            Boolean @default(true)
+
+  @@index([activo])
+  @@map("escala_cas")
+}
+
+model movimiento_vacacion {
+  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id          String                @db.Uuid
+  gestion             Int                   @db.SmallInt
+  periodo_origen      Int?                  @db.SmallInt
+  periodo_destino     Int?                  @db.SmallInt
+  acumula             Boolean?
+  bucket              String                @db.VarChar(12)
+  tipo                String                @db.VarChar(25)
+  dias                Decimal               @db.Decimal(8, 4)
+  mes_referencia      DateTime?             @db.Date
+  boleta_id           String?               @db.Uuid
+  lote_id             String?               @db.Uuid
+  corrige_a           String?               @db.Uuid
+  observacion         String?               @db.VarChar(255)
+  fecha_movimiento    DateTime              @default(now()) @db.Timestamptz(3)
+  created_by          String?               @db.Uuid
+  usuario             usuario               @relation(fields: [usuario_id], references: [id])
+  creador             usuario?              @relation("movimiento_creado_por", fields: [created_by], references: [id])
+  gestion_rel         gestion               @relation("movimiento_gestion", fields: [gestion], references: [anio])
+  periodo_origen_rel  gestion?              @relation("movimiento_periodo_origen", fields: [periodo_origen], references: [anio])
+  periodo_destino_rel gestion?              @relation("movimiento_periodo_destino", fields: [periodo_destino], references: [anio])
+  lote                importacion_lote?     @relation(fields: [lote_id], references: [id])
+  corrige             movimiento_vacacion?  @relation("movimiento_correccion", fields: [corrige_a], references: [id])
+  correcciones        movimiento_vacacion[] @relation("movimiento_correccion")
+
+  @@index([usuario_id, gestion, bucket])
+  @@index([lote_id])
+  @@index([corrige_a])
+  @@index([fecha_movimiento])
+  @@map("movimiento_vacacion")
+}
+
+model importacion_lote {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tipo           String                @db.VarChar(20)
+  nombre_archivo String                @db.VarChar(255)
+  hash_sha256    String                @unique @db.Char(64)
+  estado         String                @db.VarChar(12)
+  total_filas    Int
+  filas_ok       Int
+  filas_error    Int
+  errores        Json?
+  creado_por     String                @db.Uuid
+  created_at     DateTime              @default(now()) @db.Timestamptz(3)
+  aplicado_en    DateTime?             @db.Timestamptz(3)
+  creador        usuario               @relation(fields: [creado_por], references: [id])
+  movimientos    movimiento_vacacion[]
+
+  @@index([estado])
+  @@map("importacion_lote")
+}
+
+model refresh_token {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario_id      String          @db.Uuid
+  token_hash      String          @unique @db.Char(64)
+  emitido_en      DateTime        @default(now()) @db.Timestamptz(3)
+  expira_en       DateTime        @db.Timestamptz(3)
+  revocado_en     DateTime?       @db.Timestamptz(3)
+  reemplazado_por String?         @db.Uuid
+  ip              String?         @db.Inet
+  user_agent      String?         @db.VarChar(255)
+  usuario         usuario         @relation(fields: [usuario_id], references: [id])
+  reemplazo       refresh_token?  @relation("refresh_reemplazo", fields: [reemplazado_por], references: [id])
+  reemplazos      refresh_token[] @relation("refresh_reemplazo")
+
+  @@index([usuario_id])
+  @@index([expira_en])
+  @@map("refresh_token")
+}
+
+model auditoria {
+  id               BigInt   @id @default(autoincrement())
+  usuario_id       String?  @db.Uuid
+  entidad          String   @db.VarChar(40)
+  entidad_id       String   @db.VarChar(64)
+  accion           String   @db.VarChar(30)
+  datos_anteriores Json?
+  datos_nuevos     Json?
+  ip               String?  @db.Inet
+  fecha_hora       DateTime @default(now()) @db.Timestamptz(3)
+  actor            usuario? @relation(fields: [usuario_id], references: [id])
+
+  @@index([fecha_hora])
+  @@index([usuario_id])
+  @@index([entidad, entidad_id])
+  @@map("auditoria")
+}
