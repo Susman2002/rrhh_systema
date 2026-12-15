@@ -13,6 +13,7 @@ export type SessionUser = {
     nombre: string;
   };
   roles: RoleCode[];
+  debe_cambiar_password: boolean;
 };
 
 export type AuthSession = {
@@ -111,6 +112,19 @@ export async function login(username: string, password: string): Promise<AuthSes
   const session = (await response.json()) as AuthSession;
   accessToken = session.accessToken;
   return session;
+}
+
+export async function cambiarPassword(
+  passwordActual: string,
+  passwordNueva: string,
+): Promise<void> {
+  await apiFetch<void>('/api/auth/password', {
+    method: 'PATCH',
+    body: JSON.stringify({
+      password_actual: passwordActual,
+      password_nueva: passwordNueva,
+    }),
+  });
 }
 
 export async function logout(): Promise<void> {

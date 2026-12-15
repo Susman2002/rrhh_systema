@@ -1,5 +1,12 @@
 export type RoleCode = 'USER' | 'USER_APROBADOR' | 'USER_RRHH' | 'ADMIN';
 
+export const ROLE_CODES: RoleCode[] = [
+  'USER',
+  'USER_APROBADOR',
+  'USER_RRHH',
+  'ADMIN',
+];
+
 export type SessionUser = {
   id: string;
   username: string;
@@ -13,6 +20,7 @@ export type SessionUser = {
     nombre: string;
   };
   roles: RoleCode[];
+  debe_cambiar_password: boolean;
 };
 
 export type AccessTokenPayload = {

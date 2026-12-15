@@ -34,6 +34,6 @@ import { AuthService } from './auth.service';
   ],
   controllers: [AuthController, PanelController],
   providers: [AuthService, JwtAuthGuard, RolesGuard],
-  exports: [JwtAuthGuard, RolesGuard],
+  exports: [JwtModule, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

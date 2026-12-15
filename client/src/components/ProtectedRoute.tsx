@@ -7,9 +7,14 @@ import { useAuth } from '../auth/AuthProvider';
 type ProtectedRouteProps = {
   children: ReactNode;
   roles?: RoleCode[];
+  permitirCambioPassword?: boolean;
 };
 
-export default function ProtectedRoute({ children, roles }: ProtectedRouteProps) {
+export default function ProtectedRoute({
+  children,
+  roles,
+  permitirCambioPassword = false,
+}: ProtectedRouteProps) {
   const { status, user } = useAuth();
 
   if (status === 'loading') {
@@ -22,6 +27,10 @@ export default function ProtectedRoute({ children, roles }: ProtectedRouteProps)
 
   if (status !== 'authenticated' || !user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (user.debe_cambiar_password && !permitirCambioPassword) {
+    return <Navigate to="/cuenta/contrasena" replace />;
   }
 
   if (roles && roles.length > 0 && !roles.some((role) => user.roles.includes(role))) {

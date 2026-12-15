@@ -86,6 +86,7 @@ export class JwtAuthGuard implements CanActivate {
       email: usuario.email,
       departamento: usuario.departamento,
       roles: Array.from(new Set(roles)),
+      debe_cambiar_password: usuario.debe_cambiar_password,
     };
 
     return true;

@@ -1,5 +1,7 @@
 # Especificación de desarrollo — Etapa 1: Configuración de bases y saldos
 
+> **Nota de continuidad:** este archivo es la especificación funcional del proyecto. El estado implementado, el mapa del código, las decisiones, la validación y el siguiente paso (Fase 7) se mantienen en **`AGENT.md`**. Leerlo antes de continuar el desarrollo.
+
 **Proyecto:** Sistema institucional de Recursos Humanos (RRHH)  
 **Documento para:** Agente de desarrollo  
 **Alcance:** Primera etapa exclusivamente  

@@ -1,8 +1,17 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
+import { CalendarioModule } from './calendario/calendario.module';
+import { DepartamentosModule } from './departamentos/departamentos.module';
+import { EscalasModule } from './escalas/escalas.module';
+import { FeriadosModule } from './feriados/feriados.module';
+import { GestionesModule } from './gestiones/gestiones.module';
 import { HealthController } from './health.controller';
+import { HorariosModule } from './horarios/horarios.module';
+import { ImportacionesModule } from './importaciones/importaciones.module';
+import { JerarquiaModule } from './jerarquia/jerarquia.module';
 import { PrismaModule } from './prisma.module';
+import { UsuariosModule } from './usuarios/usuarios.module';
 
 @Module({
   imports: [
@@ -20,6 +29,15 @@ import { PrismaModule } from './prisma.module';
     }),
     PrismaModule,
     AuthModule,
+    DepartamentosModule,
+    JerarquiaModule,
+    HorariosModule,
+    GestionesModule,
+    FeriadosModule,
+    EscalasModule,
+    CalendarioModule,
+    UsuariosModule,
+    ImportacionesModule,
   ],
   controllers: [HealthController],
 })

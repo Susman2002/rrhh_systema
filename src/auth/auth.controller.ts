@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Req,
   Res,
@@ -11,10 +12,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { obtenerIpSolicitud } from '../common/auditoria';
 import { CurrentUser } from './auth.decorators';
 import { JwtAuthGuard } from './auth.guards';
 import { AuthService } from './auth.service';
 import type { AuthSession, SessionUser } from './auth.types';
+import { CambiarPasswordDto } from './dto/cambiar-password.dto';
 import { LoginDto } from './dto/login.dto';
 
 @Controller('auth')
@@ -73,6 +76,22 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: SessionUser): SessionUser {
     return user;
+  }
+
+  @Patch('password')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async cambiarPassword(
+    @CurrentUser() user: SessionUser,
+    @Body() dto: CambiarPasswordDto,
+    @Req() request: Request,
+  ): Promise<void> {
+    await this.authService.cambiarPassword(
+      user.id,
+      dto.password_actual,
+      dto.password_nueva,
+      obtenerIpSolicitud(request),
+    );
   }
 
   private setRefreshCookie(response: Response, refreshToken: string): void {

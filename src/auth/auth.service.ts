@@ -1,12 +1,13 @@
 import {
+  BadRequestException,
   HttpException,
   HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Algorithm, hash, verify, type Options } from '@node-rs/argon2';
 import { createHash, randomBytes } from 'node:crypto';
+import { registrarAuditoria } from '../common/auditoria';
 import { PrismaService } from '../prisma.service';
 import type {
   AccessTokenPayload,
@@ -14,18 +15,14 @@ import type {
   RoleCode,
   SessionUser,
 } from './auth.types';
+import {
+  hashPassword,
+  verifyPassword as verificarPassword,
+} from './password';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 10 * 60 * 1000;
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-const ARGON2_OPTIONS: Options = {
-  algorithm: Algorithm.Argon2id,
-  memoryCost: 19456,
-  timeCost: 2,
-  parallelism: 1,
-  outputLen: 32,
-};
 
 type UsuarioConRelaciones = {
   id: string;
@@ -35,6 +32,7 @@ type UsuarioConRelaciones = {
   cargo: string;
   email: string | null;
   password_hash: string;
+  debe_cambiar_password: boolean;
   intentos_fallidos: number;
   bloqueado_hasta: Date | null;
   activo: boolean;
@@ -57,7 +55,7 @@ export class AuthService {
   static readonly REFRESH_COOKIE = 'rrhh_refresh';
   static readonly REFRESH_TTL_MS = REFRESH_TOKEN_TTL_MS;
 
-  private readonly dummyHashPromise = hash('dummy-password-for-timing', ARGON2_OPTIONS);
+  private readonly dummyHashPromise = hashPassword('dummy-password-for-timing');
 
   constructor(
     private readonly prisma: PrismaService,
@@ -91,12 +89,12 @@ export class AuthService {
     });
 
     if (!usuario) {
-      await this.verifyPassword(await this.dummyHashPromise, password);
+      await verificarPassword(await this.dummyHashPromise, password);
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
     if (!usuario.activo) {
-      await this.verifyPassword(usuario.password_hash, password);
+      await verificarPassword(usuario.password_hash, password);
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
@@ -130,7 +128,7 @@ export class AuthService {
       usuario.bloqueado_hasta = null;
     }
 
-    const passwordOk = await this.verifyPassword(usuario.password_hash, password);
+    const passwordOk = await verificarPassword(usuario.password_hash, password);
 
     if (!passwordOk) {
       return this.registerFailedAttempt(usuario.id);
@@ -292,6 +290,77 @@ export class AuthService {
     };
   }
 
+  async cambiarPassword(
+    usuarioId: string,
+    passwordActual: string,
+    passwordNueva: string,
+    ip?: string | null,
+  ): Promise<void> {
+    const usuario = await this.prisma.usuario.findFirst({
+      where: {
+        id: usuarioId,
+        activo: true,
+        eliminado_en: null,
+      },
+      select: {
+        id: true,
+        password_hash: true,
+      },
+    });
+
+    if (!usuario) {
+      throw new UnauthorizedException('Usuario no disponible');
+    }
+
+    const actualOk = await verificarPassword(usuario.password_hash, passwordActual);
+
+    if (!actualOk) {
+      throw new BadRequestException('La contraseña actual no es correcta');
+    }
+
+    const igual = await verificarPassword(usuario.password_hash, passwordNueva);
+
+    if (igual) {
+      throw new BadRequestException('La nueva contraseña debe ser diferente a la actual');
+    }
+
+    const passwordHash = await hashPassword(passwordNueva);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.usuario.update({
+        where: { id: usuario.id },
+        data: {
+          password_hash: passwordHash,
+          debe_cambiar_password: false,
+          intentos_fallidos: 0,
+          bloqueado_hasta: null,
+        },
+      });
+
+      await tx.refresh_token.updateMany({
+        where: {
+          usuario_id: usuario.id,
+          revocado_en: null,
+        },
+        data: {
+          revocado_en: new Date(),
+        },
+      });
+
+      await registrarAuditoria(tx, {
+        usuario_id: usuario.id,
+        entidad: 'usuario',
+        entidad_id: usuario.id,
+        accion: 'CAMBIAR_PASSWORD',
+        datos_nuevos: {
+          debe_cambiar_password: false,
+          sesiones_revocadas: true,
+        },
+        ip,
+      });
+    });
+  }
+
   async logout(refreshToken: string): Promise<void> {
     await this.prisma.refresh_token.updateMany({
       where: {
@@ -340,14 +409,6 @@ export class AuthService {
     throw new UnauthorizedException('Credenciales inválidas');
   }
 
-  private async verifyPassword(passwordHash: string, password: string): Promise<boolean> {
-    try {
-      return await verify(passwordHash, password);
-    } catch {
-      return false;
-    }
-  }
-
   private generateRefreshToken(): string {
     return randomBytes(48).toString('base64url');
   }
@@ -380,6 +441,7 @@ export class AuthService {
       email: usuario.email,
       departamento: usuario.departamento,
       roles: Array.from(new Set(roles)),
+      debe_cambiar_password: usuario.debe_cambiar_password,
     };
   }
 }

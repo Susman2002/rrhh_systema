@@ -1,4 +1,8 @@
-import { HttpException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Algorithm, hash } from '@node-rs/argon2';
 import { createHash } from 'node:crypto';
@@ -14,6 +18,7 @@ type UsuarioMock = {
   cargo: string;
   email: string | null;
   password_hash: string;
+  debe_cambiar_password: boolean;
   intentos_fallidos: number;
   bloqueado_hasta: Date | null;
   activo: boolean;
@@ -56,6 +61,9 @@ describe('AuthService', () => {
       create: jest.fn(),
       updateMany: jest.fn(),
     },
+    auditoria: {
+      create: jest.fn(),
+    },
   };
 
   const jwt = {
@@ -70,6 +78,7 @@ describe('AuthService', () => {
     cargo: 'Jefa de RRHH',
     email: null,
     password_hash: passwordHash,
+    debe_cambiar_password: false,
     intentos_fallidos: 0,
     bloqueado_hasta: null,
     activo: true,
@@ -115,6 +124,7 @@ describe('AuthService', () => {
     tx.usuario.update.mockReset();
     tx.refresh_token.create.mockReset();
     tx.refresh_token.updateMany.mockReset();
+    tx.auditoria.create.mockReset();
     tx.refresh_token.create.mockResolvedValue({ id: 'refresh-nuevo' });
     tx.refresh_token.updateMany.mockResolvedValue({ count: 1 });
 
@@ -324,6 +334,81 @@ describe('AuthService', () => {
     });
   });
 
+  it('cambia la contraseña, desmarca el cambio obligatorio y revoca sesiones', async () => {
+    prisma.usuario.findFirst.mockResolvedValue({
+      id: 'usuario-1',
+      password_hash: passwordHash,
+    });
+
+    await service.cambiarPassword(
+      'usuario-1',
+      'CorrectPassword123!',
+      'NuevaPassword456!',
+      '127.0.0.1',
+    );
+
+    const actualizacion = tx.usuario.update.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+
+    expect(actualizacion.data.debe_cambiar_password).toBe(false);
+    expect(actualizacion.data.password_hash).not.toBe(passwordHash);
+    expect(actualizacion.data.password_hash).toContain('$argon2id$');
+    expect(tx.refresh_token.updateMany).toHaveBeenCalledWith({
+      where: {
+        usuario_id: 'usuario-1',
+        revocado_en: null,
+      },
+      data: {
+        revocado_en: expect.any(Date),
+      },
+    });
+    expect(tx.auditoria.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          accion: 'CAMBIAR_PASSWORD',
+          entidad_id: 'usuario-1',
+          ip: '127.0.0.1',
+        }),
+      }),
+    );
+  });
+
+  it('rechaza el cambio de contraseña cuando la actual no coincide', async () => {
+    prisma.usuario.findFirst.mockResolvedValue({
+      id: 'usuario-1',
+      password_hash: passwordHash,
+    });
+
+    await expect(
+      service.cambiarPassword(
+        'usuario-1',
+        'Incorrecta123!',
+        'NuevaPassword456!',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.usuario.update).not.toHaveBeenCalled();
+    expect(tx.refresh_token.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rechaza reutilizar la contraseña actual', async () => {
+    prisma.usuario.findFirst.mockResolvedValue({
+      id: 'usuario-1',
+      password_hash: passwordHash,
+    });
+
+    await expect(
+      service.cambiarPassword(
+        'usuario-1',
+        'CorrectPassword123!',
+        'CorrectPassword123!',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.usuario.update).not.toHaveBeenCalled();
+  });
+
   it('mantiene la forma de usuario de sesión sin datos sensibles', () => {
     const usuario = crearUsuario();
     const metodo = (
@@ -345,6 +430,7 @@ describe('AuthService', () => {
         nombre: 'Recursos Humanos',
       },
       roles: ['ADMIN', 'USER_APROBADOR'],
+      debe_cambiar_password: false,
     });
     expect('password_hash' in sesion).toBe(false);
   });
